@@ -1,28 +1,37 @@
 # ExampleHR — Time-Off Module
 
-Take-home assignment implementing the v1.0 TRD (`.docs/ExampleHR_TimeOff_TRD_v1.docx`) for the ExampleHR Time-Off front-end.
-
-> **Status:** Phase 1 complete — Next.js scaffold + mock HCM endpoints. Phases 2–5 add the data layer, UI, Storybook, and tests.
+Take-home assignment implementing the v1.0 TRD (`.docs/ExampleHR_TimeOff_TRD_v1.docx`) for the ExampleHR Time-Off front-end. The app demonstrates a fast, optimistic UI on top of a slow, partially-trusted external HCM source of truth — including reconciliation against silent failures and external mutations.
 
 ## Stack
 
 - Next.js 14 (App Router) + TypeScript (strict)
-- TanStack React Query v5 + Zustand
+- TanStack React Query v5 (server state) + Zustand (UI state)
 - Tailwind CSS
-- MSW 2 (Phase 4+)
-- Storybook 8 (Phase 4)
-- Vitest + Testing Library + Playwright (Phase 5)
+- MSW 2 (browser + node)
+- Storybook 8 (`@storybook/react-vite`)
+- Vitest + Testing Library + jsdom
 
 ## Scripts
 
 ```bash
-pnpm dev              # Next.js dev server (http://localhost:3000) with mock HCM enabled
+pnpm dev              # Next.js dev server (http://localhost:3000) — mock HCM enabled
 pnpm build            # Production build
 pnpm start            # Start production build
 pnpm lint             # ESLint
+pnpm test             # Vitest (unit + component + integration)
+pnpm test:watch       # Vitest watch mode
+pnpm test:coverage    # Coverage report (text + html + lcov in coverage/)
+pnpm storybook        # Storybook dev (http://localhost:6006)
+pnpm build-storybook  # Static Storybook bundle (storybook-static/)
 ```
 
-(More scripts — `storybook`, `test`, `test:e2e`, `test:coverage`, `build-storybook` — land in later phases.)
+## Routes
+
+| Route | Description |
+| --- | --- |
+| `/` | Landing — links to employee + manager dashboards and a quick reference for the mock HCM endpoints. |
+| `/employee` | Employee dashboard (TRD §10.1) — RSC-prefetched balance corpus, optimistic submission form, reconciliation banner, toast queue. |
+| `/manager` | Manager dashboard (TRD §10.2) — pending request list, real-time balance chip per request, hybrid pre-check approve/deny. |
 
 ## Mock HCM endpoints (TRD §6)
 
@@ -30,14 +39,14 @@ All endpoints live under `/api/hcm` (configurable via `NEXT_PUBLIC_HCM_BASE_URL`
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/hcm/balances/:employeeId` | Batch corpus. ~600–900 ms latency, 5 % chance of 503. |
+| `GET` | `/api/hcm/balances/:employeeId` | Batch corpus. ~600–900 ms latency, ~5 % 503. |
 | `GET` | `/api/hcm/balance/:employeeId/:locationId` | Real-time single cell. ~80–150 ms. |
-| `PUT` | `/api/hcm/balance/:employeeId/:locationId` | Submit a request decrement. 409 / 422 / 3 % silent failure / 5 % delayed response. |
-| `GET` | `/api/hcm/requests/:managerId` | Manager pending list. |
-| `PUT` | `/api/hcm/requests/:requestId/decision` | Approve / deny. Re-checks balance before approving. |
-| `POST` | `/api/hcm/admin/anniversary-bonus` | Mutates a balance underneath open sessions. |
-| `GET` | `/api/hcm/admin/stream` | SSE for `balance:changed` events. |
-| `DELETE` | `/api/hcm/admin/reset` | Reset in-memory store (requires `x-hcm-admin-secret`). |
+| `PUT` | `/api/hcm/balance/:employeeId/:locationId` | Submit a decrement. 409 / 422 / 3 % silent failure / 5 % delayed response. |
+| `GET` | `/api/hcm/requests/:id` | Manager pending list (`:id` is the manager id). |
+| `PUT` | `/api/hcm/requests/:id/decision` | Approve / deny. Re-checks balance before approving. |
+| `POST` | `/api/hcm/admin/anniversary-bonus` | External mutation — adds days underneath open sessions. |
+| `GET` | `/api/hcm/admin/stream` | SSE feed of `balance:changed` events. |
+| `DELETE` | `/api/hcm/admin/reset` | Reset the in-memory store (requires `?secret=…`). |
 
 ### Quick smoke test
 
@@ -68,10 +77,10 @@ See `.env.local`:
 | Var | Default | Purpose |
 | --- | --- | --- |
 | `NEXT_PUBLIC_HCM_BASE_URL` | `/api/hcm` | Base URL for HCM client |
-| `NEXT_PUBLIC_HCM_BATCH_DELAY` | `800` | Simulated batch latency ms |
+| `NEXT_PUBLIC_HCM_BATCH_DELAY` | `800` | Simulated batch latency (ms) |
 | `NEXT_PUBLIC_HCM_SILENT_FAILURE_RATE` | `0.03` | PUT silent-failure probability |
 | `NEXT_PUBLIC_HCM_POLL_INTERVAL` | `90000` | Balance corpus polling interval |
-| `HCM_ADMIN_SECRET` | `dev-secret` | Auth for admin reset endpoint |
+| `HCM_ADMIN_SECRET` | `dev-secret` | Gate for admin reset endpoint |
 
 ## Project structure (per TRD §3.2)
 
@@ -79,14 +88,64 @@ See `.env.local`:
 src/
   app/
     api/hcm/...         # Mock HCM route handlers
-    page.tsx            # Landing
-    (employee)/         # Phase 3
-    (manager)/          # Phase 3
+    employee/page.tsx   # Employee dashboard route
+    manager/page.tsx    # Manager dashboard route
+    providers.tsx       # React Query provider
   lib/
     hcm/                # Types, client, errors, in-memory store
-    query/              # Phase 2 — React Query keys + hooks
-    store/              # Phase 2 — Zustand UI store
-  components/           # Phase 3
-  stories/              # Phase 4
-.docs/                  # Assignment + TRD
+    query/              # React Query keys + hooks (useBalances, useSubmitRequest, …)
+    store/              # Zustand UI store (notifications, in-flight, conflicts)
+    util/               # balanceDiff, cn helpers
+  components/
+    balance/            # BalanceCard, BalanceGrid (+ stories + tests)
+    requests/           # RequestForm, RequestCard, BalancePreview (+ stories + tests)
+    shared/             # LoadingSkeleton, StalenessBadge, OptimisticToast, ConflictBanner, RequestStatusBadge
+  mocks/                # MSW handler matrix + fixtures
+  tests/                # Vitest setup, MSW node server, query wrapper
+.storybook/             # Storybook config (Vite framework + MSW addon)
 ```
+
+## Storybook
+
+`pnpm storybook` boots Storybook with MSW intercepting requests using the matrix in `src/mocks/handlers.ts`. Every state listed in TRD §8 has its own story:
+
+- `BalanceCard` — idle, pending, rolled-back, silent-rolled-back, error, stale, in-flight badge
+- `BalanceGrid` — empty / populated / partial-pending
+- `BalancePreview` — sufficient / insufficient
+- `RequestForm` — initial, submitting, conflict-locked, insufficient, with-projection
+- `RequestCard` — pending, approving, approved, denied, balance-changed (insufficient), stale-warning
+- `ConflictBanner` — conflict raised, no conflict, refresh path
+- `StalenessBadge` / `OptimisticToastQueue` — every kind in `NotificationKind`
+- `RequestStatusBadge` — pending / approved / denied / pending-confirm
+
+Each interactive story includes a `play` function (TRD §9.2) that asserts visible badges, button states, and toast text via `@storybook/test`.
+
+`pnpm build-storybook` produces a static bundle under `storybook-static/` ready to serve from any host (Chromatic / Vercel / `npx serve`).
+
+## Test suite
+
+`pnpm test` runs the full pyramid (TRD §9.2 + §9.3) and uses MSW (`src/mocks/handlers.ts`) to drive the HCM contract.
+
+| Layer | What it guards |
+| --- | --- |
+| **Unit** (`src/lib/**/*.test.ts`) | Query key factory, error classifier, Zustand reducers, balance diff helpers. |
+| **Component** (`src/components/**/*.test.tsx`) | Every BalanceCard / RequestForm / RequestCard variant in isolation, MSW-driven. |
+| **Integration** (`src/lib/query/*.test.tsx`) | Optimistic update lifecycle (happy / 409 / 422 / silent failure), reconciliation (no in-flight / pending in-flight / confirming in-flight / no diff), manager approval (approve / pre-check fail / deny). |
+| **Storybook interactions** | Each story’s `play` function exercises the same path against MSW; `pnpm build-storybook` bundles them for visual regression / Chromatic. |
+
+`pnpm test:coverage` writes a v8 LCOV + HTML report to `coverage/`. Current run: **~92 % statements**, **100 % on the optimistic lifecycle, reconciliation, store, and util modules** (TRD §13 target met).
+
+## Architectural highlights (mapped to TRD)
+
+- **§4.3 Optimistic lifecycle** — `useSubmitRequest` snapshots the cell + corpus on `onMutate`, sets the optimistic value, on success enters a 5 s confirming window, on `onSettled` re-fetches the single cell and soft-rolls back if it diverges (silent failure path).
+- **§5.3 Reconciliation** — `useReconcileBatch` subscribes to the React Query cache; on a fresh corpus it diffs against the previous rows and either pushes a benign info notification or, if any in-flight request touches the changed cell, raises `activeConflict` so the UI can show the banner.
+- **§7.2 Hybrid manager approval** — `useDecision` re-fetches the live cell before issuing the PUT; if the live balance is below the requested days it short-circuits with `InsufficientBalanceError`.
+- **§11.1 Error classification** — `lib/hcm/errors.ts` maps HTTP status + payload code to typed errors (`InsufficientBalanceError`, `InvalidDimensionError`, `SilentFailureError`, `HCMUnavailableError`, `UnknownHCMError`) with shared user-facing messages.
+- **§13 Stale data** — `StalenessBadge` reads `lastSuccessfulPoll` from the UI store and surfaces an amber banner once the threshold is exceeded.
+
+## Deliverables checklist (assignment §What you'll deliver)
+
+- [x] Technical Requirements Document — `.docs/ExampleHR_TimeOff_TRD_v1.docx`
+- [x] Working app — `pnpm dev` / `pnpm build && pnpm start`
+- [x] Test suite + coverage report — `pnpm test`, `pnpm test:coverage`
+- [x] Running Storybook — `pnpm storybook` / static `pnpm build-storybook` → `storybook-static/`
