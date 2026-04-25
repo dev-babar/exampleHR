@@ -9,6 +9,7 @@ beforeEach(() => {
     requestPhase: {},
     notifications: [],
     activeConflict: null,
+    conflictQueue: [],
     confirmModal: null,
     lastSuccessfulPoll: null,
   });
@@ -84,6 +85,94 @@ describe('UIStore — conflicts and modals', () => {
     });
     expect(useUIStore.getState().activeConflict?.locationId).toBe('NYC');
     useUIStore.getState().setConflict(null);
+    expect(useUIStore.getState().activeConflict).toBeNull();
+  });
+
+  it('enqueueConflict promotes the first conflict and queues the rest', () => {
+    const s = useUIStore.getState();
+    const make = (loc: string, n: number) => ({
+      employeeId: 'e',
+      locationId: loc,
+      locationName: loc,
+      previousBalance: 0,
+      newBalance: n,
+      inFlightRequestIds: [],
+      detectedAt: 0,
+    });
+
+    s.enqueueConflict(make('NYC', 1));
+    s.enqueueConflict(make('LON', 2));
+    s.enqueueConflict(make('SFO', 3));
+
+    expect(useUIStore.getState().activeConflict?.locationId).toBe('NYC');
+    expect(useUIStore.getState().conflictQueue.map((c) => c.locationId)).toEqual([
+      'LON',
+      'SFO',
+    ]);
+  });
+
+  it('enqueueConflict dedupes by employee+location, replacing the existing entry', () => {
+    const s = useUIStore.getState();
+    s.enqueueConflict({
+      employeeId: 'e',
+      locationId: 'NYC',
+      locationName: 'NYC',
+      previousBalance: 0,
+      newBalance: 1,
+      inFlightRequestIds: [],
+      detectedAt: 0,
+    });
+    s.enqueueConflict({
+      employeeId: 'e',
+      locationId: 'LON',
+      locationName: 'LON',
+      previousBalance: 0,
+      newBalance: 2,
+      inFlightRequestIds: [],
+      detectedAt: 0,
+    });
+    s.enqueueConflict({
+      employeeId: 'e',
+      locationId: 'LON',
+      locationName: 'LON',
+      previousBalance: 0,
+      newBalance: 5,
+      inFlightRequestIds: ['fresh'],
+      detectedAt: 99,
+    });
+
+    const state = useUIStore.getState();
+    expect(state.conflictQueue).toHaveLength(1);
+    expect(state.conflictQueue[0]!.newBalance).toBe(5);
+    expect(state.conflictQueue[0]!.inFlightRequestIds).toEqual(['fresh']);
+  });
+
+  it('dismissConflict advances through the queue and finally clears', () => {
+    const s = useUIStore.getState();
+    s.enqueueConflict({
+      employeeId: 'e',
+      locationId: 'NYC',
+      locationName: 'NYC',
+      previousBalance: 0,
+      newBalance: 1,
+      inFlightRequestIds: [],
+      detectedAt: 0,
+    });
+    s.enqueueConflict({
+      employeeId: 'e',
+      locationId: 'LON',
+      locationName: 'LON',
+      previousBalance: 0,
+      newBalance: 2,
+      inFlightRequestIds: [],
+      detectedAt: 0,
+    });
+
+    s.dismissConflict();
+    expect(useUIStore.getState().activeConflict?.locationId).toBe('LON');
+    expect(useUIStore.getState().conflictQueue).toHaveLength(0);
+
+    s.dismissConflict();
     expect(useUIStore.getState().activeConflict).toBeNull();
   });
 

@@ -103,6 +103,34 @@ export const handlers = {
       return json({ managerId, requests });
     }),
 
+  /** GET /api/hcm/employee-requests/:employeeId */
+  employeeRequestsSuccess: (
+    requests: TimeOffRequest[] = fixtureRequests,
+    employeeId = 'emp-001',
+  ) =>
+    http.get(`${BASE}/employee-requests/:employeeId`, async () => {
+      await delay(80);
+      return json({ employeeId, requests });
+    }),
+
+  /** GET /api/hcm/employee-requests/:employeeId — empty */
+  employeeRequestsEmpty: () =>
+    http.get(`${BASE}/employee-requests/:employeeId`, async ({ params }) => {
+      await delay(60);
+      return json({ employeeId: String(params.employeeId), requests: [] });
+    }),
+
+  /** GET /api/hcm/employee-requests/:employeeId — 503 */
+  employeeRequestsError: () =>
+    http.get(`${BASE}/employee-requests/:employeeId`, async () => {
+      await delay(60);
+      const payload: HCMErrorPayload = {
+        code: 'HCM_UNAVAILABLE',
+        message: 'HCM is temporarily unavailable.',
+      };
+      return json(payload, 503);
+    }),
+
   /** PUT /api/hcm/requests/:id/decision */
   decisionApproveSuccess: () =>
     http.put(`${BASE}/requests/:id/decision`, async ({ params, request }) => {
@@ -128,8 +156,31 @@ export const handlers = {
       const payload: HCMErrorPayload = {
         code: 'BALANCE_CHANGED',
         message: 'Balance has changed since this request was submitted.',
+        detail: { expected: 8, current: 5 },
       };
       return json(payload, 409);
+    }),
+
+  /**
+   * PUT /api/hcm/requests/:id/decision — captures the body so a test can
+   * assert that `expectedBalance` is sent across the wire on approve.
+   */
+  decisionApproveCapture: (recorder: { body?: unknown }) =>
+    http.put(`${BASE}/requests/:id/decision`, async ({ params, request }) => {
+      const body = (await request.json()) as {
+        decision: 'approve' | 'deny';
+      };
+      recorder.body = body;
+      await delay(40);
+      const fixture =
+        fixtureRequests.find((r) => r.requestId === params.id) ??
+        fixtureRequests[0];
+      const updated: TimeOffRequest = {
+        ...fixture,
+        status: body.decision === 'approve' ? 'approved' : 'denied',
+        decidedAt: new Date().toISOString(),
+      };
+      return json(updated);
     }),
 
   /** POST anniversary bonus — fired silently (used to trigger a reconciliation diff) */

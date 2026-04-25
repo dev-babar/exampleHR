@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getRequest, readCell, upsertRequest, writeCell } from '@/lib/hcm/seed';
+import {
+  getEvents,
+  getRequest,
+  readCell,
+  upsertRequest,
+  writeCell,
+} from '@/lib/hcm/seed';
 import { delay, singleCellDelayMs } from '@/lib/hcm/simulate';
 import type {
   BalanceCell,
@@ -59,6 +65,24 @@ export async function PUT(
     return NextResponse.json(payload, { status: 404 });
   }
 
+  // Optimistic-concurrency check (TRD §7.2). If the client sends the cell
+  // value it observed at decision time, we reject when HCM has moved underneath
+  // them — closing the small race window between the manager's pre-check and
+  // the PUT.
+  if (
+    typeof body.expectedBalance === 'number' &&
+    body.expectedBalance !== cell.balance
+  ) {
+    const payload: HCMErrorPayload = {
+      code: 'BALANCE_CHANGED',
+      message: `Balance changed since you opened the request: expected ${body.expectedBalance}, found ${cell.balance}.`,
+      detail: { expected: body.expectedBalance, current: cell.balance },
+    };
+    return NextResponse.json(payload, { status: 409 });
+  }
+
+  const events = getEvents();
+
   if (body.decision === 'deny') {
     const restored: BalanceCell = {
       ...cell,
@@ -74,6 +98,7 @@ export async function PUT(
       decidedAt: new Date().toISOString(),
     };
     upsertRequest(updated);
+    events.emit('request:decided', updated);
     return NextResponse.json(updated, { status: 200 });
   }
 
@@ -84,6 +109,7 @@ export async function PUT(
     decisionNote: body.note,
   };
   upsertRequest(updated);
+  events.emit('request:decided', updated);
 
   return NextResponse.json(updated, { status: 200 });
 }

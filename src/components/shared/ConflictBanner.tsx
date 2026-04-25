@@ -14,7 +14,8 @@ interface Props {
 
 export function ConflictBanner({ conflict: conflictProp, onKeep, onRefresh }: Props) {
   const storeConflict = useUIStore((s) => s.activeConflict);
-  const setConflict = useUIStore((s) => s.setConflict);
+  const queueLength = useUIStore((s) => s.conflictQueue.length);
+  const dismissConflict = useUIStore((s) => s.dismissConflict);
   const pushNotification = useUIStore((s) => s.pushNotification);
   const queryClient = useQueryClient();
 
@@ -30,12 +31,12 @@ export function ConflictBanner({ conflict: conflictProp, onKeep, onRefresh }: Pr
       message: `Kept your pending request despite balance change in ${conflict.locationName}.`,
       ttlMs: 4_000,
     });
-    setConflict(null);
+    dismissConflict();
     onKeep?.();
   };
 
   const handleRefresh = async () => {
-    setConflict(null);
+    dismissConflict();
     pushNotification({
       kind: 'info',
       message: `Refreshing ${conflict.locationName}...`,
@@ -80,8 +81,16 @@ export function ConflictBanner({ conflict: conflictProp, onKeep, onRefresh }: Pr
     >
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
-          <div className="text-sm font-semibold">
-            Balance changed for {conflict.locationName}
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <span>Balance changed for {conflict.locationName}</span>
+            {queueLength > 0 ? (
+              <span
+                className="rounded-full bg-amber-200 px-2 py-0.5 text-xs font-medium text-amber-900"
+                data-testid="conflict-queue-count"
+              >
+                +{queueLength} more pending
+              </span>
+            ) : null}
           </div>
           <div className="mt-1 text-sm">
             Your previously seen balance was{' '}

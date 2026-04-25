@@ -136,4 +136,44 @@ describe('ConflictBanner', () => {
     const kinds = useUIStore.getState().notifications.map((n) => n.kind);
     expect(kinds.some((k) => k === 'info')).toBe(true);
   });
+
+  it('shows the queued-count badge and advances to the next conflict on dismiss', () => {
+    const { Wrapper } = createWrapper();
+    useUIStore.setState({
+      activeConflict: {
+        employeeId: 'emp-001',
+        locationId: 'NYC',
+        locationName: 'New York City',
+        previousBalance: 12,
+        newBalance: 18,
+        inFlightRequestIds: ['req-x'],
+        detectedAt: Date.now(),
+      },
+      conflictQueue: [
+        {
+          employeeId: 'emp-001',
+          locationId: 'LON',
+          locationName: 'London',
+          previousBalance: 4,
+          newBalance: 2,
+          inFlightRequestIds: ['req-y'],
+          detectedAt: Date.now(),
+        },
+      ],
+    });
+
+    render(
+      <Wrapper>
+        <ConflictBanner />
+      </Wrapper>,
+    );
+
+    expect(screen.getByTestId('conflict-queue-count')).toHaveTextContent(
+      '+1 more pending',
+    );
+    fireEvent.click(screen.getByTestId('conflict-keep'));
+
+    expect(useUIStore.getState().activeConflict?.locationId).toBe('LON');
+    expect(useUIStore.getState().conflictQueue).toHaveLength(0);
+  });
 });

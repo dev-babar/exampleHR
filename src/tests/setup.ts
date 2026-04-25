@@ -29,6 +29,7 @@ afterEach(() => {
     requestPhase: {},
     notifications: [],
     activeConflict: null,
+    conflictQueue: [],
     confirmModal: null,
     lastSuccessfulPoll: null,
   });

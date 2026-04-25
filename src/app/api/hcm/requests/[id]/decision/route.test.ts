@@ -9,7 +9,11 @@ import {
   upsertRequest,
   writeCell,
 } from '@/lib/hcm/seed';
-import type { BalanceCell, TimeOffRequest } from '@/lib/hcm/types';
+import type {
+  BalanceCell,
+  HCMErrorPayload,
+  TimeOffRequest,
+} from '@/lib/hcm/types';
 
 vi.mock('@/lib/hcm/simulate', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/hcm/simulate')>();
@@ -148,5 +152,80 @@ describe('PUT /api/hcm/requests/:id/decision (TRD §11.1, reservation semantics)
     expect(response.status).toBe(409);
     const body = (await response.json()) as { code: string };
     expect(body.code).toBe('BALANCE_CHANGED');
+  });
+
+  it('rejects approve with BALANCE_CHANGED when expectedBalance is stale (OCC)', async () => {
+    const request = seedRequest(2);
+    const liveCell = readCell({
+      employeeId: EMPLOYEE_ID,
+      locationId: LOCATION_ID,
+    })!;
+
+    const response = await PUT(
+      buildPutRequest({
+        decision: 'approve',
+        managerId: 'mgr-001',
+        expectedBalance: liveCell.balance + 5,
+      }),
+      { params: { id: request.requestId } },
+    );
+
+    expect(response.status).toBe(409);
+    const payload = (await response.json()) as HCMErrorPayload;
+    expect(payload.code).toBe('BALANCE_CHANGED');
+    expect(payload.detail).toMatchObject({ current: liveCell.balance });
+    expect(getRequest(request.requestId)?.status).toBe('pending');
+  });
+
+  it('approve with matching expectedBalance succeeds and emits request:decided', async () => {
+    const request = seedRequest(2);
+    const liveCell = readCell({
+      employeeId: EMPLOYEE_ID,
+      locationId: LOCATION_ID,
+    })!;
+
+    const events = getEvents();
+    const seen: TimeOffRequest[] = [];
+    const listener = (r: TimeOffRequest) => seen.push(r);
+    events.on('request:decided', listener);
+
+    try {
+      const response = await PUT(
+        buildPutRequest({
+          decision: 'approve',
+          managerId: 'mgr-001',
+          expectedBalance: liveCell.balance,
+        }),
+        { params: { id: request.requestId } },
+      );
+      expect(response.status).toBe(200);
+    } finally {
+      events.off('request:decided', listener);
+    }
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.requestId).toBe(request.requestId);
+    expect(seen[0]!.status).toBe('approved');
+  });
+
+  it('deny emits request:decided alongside the balance restoration', async () => {
+    const request = seedRequest(3);
+    const events = getEvents();
+    const seen: TimeOffRequest[] = [];
+    const listener = (r: TimeOffRequest) => seen.push(r);
+    events.on('request:decided', listener);
+
+    try {
+      await PUT(
+        buildPutRequest({ decision: 'deny', managerId: 'mgr-001', note: 'No' }),
+        { params: { id: request.requestId } },
+      );
+    } finally {
+      events.off('request:decided', listener);
+    }
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.status).toBe('denied');
+    expect(seen[0]!.decisionNote).toBe('No');
   });
 });

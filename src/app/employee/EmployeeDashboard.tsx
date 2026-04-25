@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useBalances } from '@/lib/query/useBalances';
 import { useBalanceStream } from '@/lib/query/useBalanceStream';
+import { useDecisionStream } from '@/lib/query/useDecisionStream';
 import { useReconcileBatch } from '@/lib/query/useReconcileBatch';
 import { useUIStore } from '@/lib/store/uiStore';
 import { BalanceGrid } from '@/components/balance/BalanceGrid';
@@ -10,6 +11,7 @@ import { ConflictBanner } from '@/components/shared/ConflictBanner';
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton';
 import { OptimisticToastQueue } from '@/components/shared/OptimisticToast';
 import { StalenessBadge } from '@/components/shared/StalenessBadge';
+import { EmployeeRequestList } from '@/components/requests/EmployeeRequestList';
 import { RequestForm } from '@/components/requests/RequestForm';
 import type { BalanceCardVariant } from '@/components/balance/BalanceCard';
 import { isHCMError, userMessageFor } from '@/lib/hcm/errors';
@@ -29,6 +31,7 @@ export function EmployeeDashboard({
   const balances = useBalances(employeeId);
   useReconcileBatch(employeeId);
   useBalanceStream(employeeId);
+  useDecisionStream(employeeId);
   const lastSuccessfulPoll = useUIStore((s) => s.lastSuccessfulPoll);
   const requestPhase = useUIStore((s) => s.requestPhase);
   const conflict = useUIStore((s) => s.activeConflict);
@@ -123,6 +126,13 @@ export function EmployeeDashboard({
               </div>
             </div>
           ) : null}
+
+          <div>
+            <h3 className="mb-2 text-sm font-medium text-neutral-900">
+              Your requests
+            </h3>
+            <EmployeeRequestList employeeId={employeeId} />
+          </div>
         </>
       )}
 

@@ -18,13 +18,14 @@ const cellKey = (employeeId: string, locationId: string) =>
  * Background reconciliation per TRD §5.3.
  * When the batch corpus query receives a fresh result, we diff against the
  * previously-known cells. If a changed cell has an in-flight optimistic
- * request, surface an activeConflict so the user can decide. Otherwise the
- * cache is silently updated by React Query.
+ * request, enqueue a conflict so the user can decide; conflicts queue up so
+ * a busy poll that touches multiple cells doesn't drop later ones. Cells
+ * with no in-flight requests fall back to a passive info notification.
  */
 export function useReconcileBatch(employeeId: EmployeeId): void {
   const queryClient = useQueryClient();
   const previousRef = useRef<BalanceCell[] | null>(null);
-  const setConflict = useUIStore((s) => s.setConflict);
+  const enqueueConflict = useUIStore((s) => s.enqueueConflict);
   const pushNotification = useUIStore((s) => s.pushNotification);
 
   useEffect(() => {
@@ -50,7 +51,6 @@ export function useReconcileBatch(employeeId: EmployeeId): void {
       if (diffs.length === 0) return;
 
       const ui = useUIStore.getState();
-      let conflictRaised = false;
       for (const diff of diffs) {
         const matchingInFlight: string[] = [];
         ui.inFlightIds.forEach((id) => {
@@ -69,18 +69,15 @@ export function useReconcileBatch(employeeId: EmployeeId): void {
           );
 
         if (matchingInFlight.length > 0) {
-          if (!conflictRaised) {
-            setConflict({
-              employeeId: diff.employeeId,
-              locationId: diff.locationId,
-              locationName: matchingCell?.locationName ?? diff.locationId,
-              previousBalance: diff.previousBalance,
-              newBalance: diff.newBalance,
-              inFlightRequestIds: matchingInFlight,
-              detectedAt: Date.now(),
-            });
-            conflictRaised = true;
-          }
+          enqueueConflict({
+            employeeId: diff.employeeId,
+            locationId: diff.locationId,
+            locationName: matchingCell?.locationName ?? diff.locationId,
+            previousBalance: diff.previousBalance,
+            newBalance: diff.newBalance,
+            inFlightRequestIds: matchingInFlight,
+            detectedAt: Date.now(),
+          });
         } else {
           pushNotification({
             kind: 'info',
@@ -94,5 +91,5 @@ export function useReconcileBatch(employeeId: EmployeeId): void {
     return () => {
       unsubscribe();
     };
-  }, [employeeId, queryClient, setConflict, pushNotification]);
+  }, [employeeId, queryClient, enqueueConflict, pushNotification]);
 }

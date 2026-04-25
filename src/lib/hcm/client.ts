@@ -88,6 +88,12 @@ export const hcmClient = {
     return request(`${baseUrl()}/requests/${managerId}`);
   },
 
+  fetchEmployeeRequests(
+    employeeId: EmployeeId,
+  ): Promise<{ employeeId: EmployeeId; requests: TimeOffRequest[] }> {
+    return request(`${baseUrl()}/employee-requests/${employeeId}`);
+  },
+
   decide(requestId: RequestId, body: DecisionBody): Promise<TimeOffRequest> {
     return request<TimeOffRequest>(
       `${baseUrl()}/requests/${requestId}/decision`,

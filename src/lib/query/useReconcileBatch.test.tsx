@@ -22,6 +22,7 @@ describe('useReconcileBatch — background reconciliation (TRD §5.3, §9.3)', (
       requestPhase: {},
       notifications: [],
       activeConflict: null,
+      conflictQueue: [],
       confirmModal: null,
       lastSuccessfulPoll: null,
     });
@@ -100,6 +101,35 @@ describe('useReconcileBatch — background reconciliation (TRD §5.3, §9.3)', (
     });
 
     expect(useUIStore.getState().activeConflict).not.toBeNull();
+  });
+
+  it('queues additional in-flight conflicts so later diffs are not dropped', () => {
+    const { client, Wrapper } = createWrapper();
+    const initial = corpus();
+    client.setQueryData(queryKeys.balances(employeeId), initial);
+
+    useUIStore.getState().addInFlight('req-multi-1', 'pending');
+    useUIStore.getState().addInFlight('req-multi-2', 'pending');
+
+    renderHook(() => useReconcileBatch(employeeId), { wrapper: Wrapper });
+
+    const next = corpus({
+      rows: initial.rows.map((r) => ({ ...r, balance: r.balance + 4 })),
+    });
+
+    act(() => {
+      client.setQueryData(queryKeys.balances(employeeId), next);
+    });
+
+    const state = useUIStore.getState();
+    expect(state.activeConflict).not.toBeNull();
+    expect(state.conflictQueue.length).toBeGreaterThanOrEqual(1);
+
+    const seenLocations = new Set([
+      state.activeConflict!.locationId,
+      ...state.conflictQueue.map((c) => c.locationId),
+    ]);
+    expect(seenLocations.size).toBe(initial.rows.length);
   });
 
   it('no diffs → no conflict and no info notification', () => {

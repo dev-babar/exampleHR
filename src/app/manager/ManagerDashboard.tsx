@@ -1,6 +1,7 @@
 'use client';
 
 import { useManagerRequests } from '@/lib/query/useManagerRequests';
+import { useManagerStream } from '@/lib/query/useBalanceStream';
 import { useUIStore } from '@/lib/store/uiStore';
 import { AdminControls } from '@/components/manager/AdminControls';
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton';
@@ -11,6 +12,7 @@ import { isHCMError, userMessageFor } from '@/lib/hcm/errors';
 
 export function ManagerDashboard({ managerId }: { managerId: string }) {
   const requests = useManagerRequests(managerId);
+  useManagerStream(managerId);
   const lastSuccessfulPoll = useUIStore((s) => s.lastSuccessfulPoll);
 
   if (requests.isPending) {

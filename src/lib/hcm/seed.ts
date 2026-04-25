@@ -185,6 +185,18 @@ export function listRequests(managerId: ManagerId): TimeOffRequest[] {
     );
 }
 
+export function listEmployeeRequests(
+  employeeId: EmployeeId,
+): TimeOffRequest[] {
+  const store = getStore();
+  return Array.from(store.requests.values())
+    .filter((r) => r.employeeId === employeeId)
+    .sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+}
+
 export function getRequest(requestId: string): TimeOffRequest | undefined {
   return getStore().requests.get(requestId);
 }

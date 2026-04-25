@@ -45,6 +45,13 @@ export interface DecisionBody {
   decision: 'approve' | 'deny';
   note?: string;
   managerId: ManagerId;
+  /**
+   * Optimistic-concurrency token (TRD §7.2). The cell balance the manager
+   * observed at decision time. If the live cell has drifted, the server
+   * rejects with `BALANCE_CHANGED` (409) instead of letting the manager
+   * approve against stale data.
+   */
+  expectedBalance?: number;
 }
 
 export interface HCMErrorPayload {

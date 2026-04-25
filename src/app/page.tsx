@@ -6,41 +6,65 @@ export default function Home() {
       <header>
         <h1 className="text-3xl font-semibold">ExampleHR — Time-Off Module</h1>
         <p className="mt-2 text-sm text-neutral-500">
-          Phase 1 scaffold. Mock HCM endpoints are live; UI lands in Phase 3.
+          Optimistic balances reconciled against an authoritative HCM mock —
+          submit, decide, and watch the source of truth catch up in real time.
         </p>
       </header>
 
+      <nav className="flex gap-3 text-sm">
+        <Link
+          className="rounded-md border border-neutral-300 px-3 py-1.5 font-medium text-neutral-900 hover:bg-neutral-100"
+          href="/employee"
+        >
+          Employee view →
+        </Link>
+        <Link
+          className="rounded-md border border-neutral-300 px-3 py-1.5 font-medium text-neutral-900 hover:bg-neutral-100"
+          href="/manager"
+        >
+          Manager view →
+        </Link>
+      </nav>
+
       <section className="rounded-md border border-neutral-200 p-4">
-        <h2 className="text-lg font-medium">Try the mock HCM</h2>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-neutral-700">
+        <h2 className="text-lg font-medium">Mock HCM endpoints</h2>
+        <p className="mt-1 text-xs text-neutral-500">
+          Backed by an in-memory store with simulated latency, silent
+          failures, and SSE for real-time pushes.
+        </p>
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-neutral-700">
           <li>
-            <code>GET /api/hcm/balances/emp-001</code> — batch corpus
+            <code>GET /api/hcm/balances/:employeeId</code> — batch corpus
           </li>
           <li>
-            <code>GET /api/hcm/balance/emp-001/NYC</code> — single cell
+            <code>GET /api/hcm/balance/:employeeId/:locationId</code> — single
+            cell (authoritative read)
           </li>
           <li>
-            <code>PUT /api/hcm/balance/emp-001/NYC</code> — submit (body:
-            {' '}
-            <code>{`{ days, requestId, managerId, employeeName }`}</code>)
+            <code>PUT /api/hcm/balance/:employeeId/:locationId</code> — submit
+            (debits the cell)
           </li>
           <li>
-            <code>GET /api/hcm/requests/mgr-001</code> — manager pending list
+            <code>GET /api/hcm/employee-requests/:employeeId</code> — request
+            history with manager decisions
           </li>
           <li>
-            <code>POST /api/hcm/admin/anniversary-bonus</code> — bump a balance
+            <code>GET /api/hcm/requests/:managerId</code> — manager queue
+          </li>
+          <li>
+            <code>PUT /api/hcm/requests/:id/decision</code> — approve / deny
+            with optimistic-concurrency token
+          </li>
+          <li>
+            <code>GET /api/hcm/admin/stream</code> — SSE channel for
+            <code> balance:changed</code> and <code>request:decided</code>
+          </li>
+          <li>
+            <code>POST /api/hcm/admin/anniversary-bonus</code> /{' '}
+            <code>DELETE /api/hcm/admin/reset</code> — admin tools
           </li>
         </ul>
       </section>
-
-      <nav className="flex gap-4 text-sm">
-        <Link className="underline" href="/employee">
-          Employee view
-        </Link>
-        <Link className="underline" href="/manager">
-          Manager view
-        </Link>
-      </nav>
     </main>
   );
 }

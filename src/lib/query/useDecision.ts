@@ -44,9 +44,12 @@ export function useDecision(): UseMutationResult<
       // TRD §7.2 — defensive pre-check before deciding. Under reservation
       // semantics the cell is already debited at submission, so we don't
       // re-check `cell.balance < request.days` here. Instead we refresh the
-      // cache (so the manager UI shows the latest live value) and only block
-      // if external drift pulled the cell underwater while the request was
-      // held — which would mean the reservation was no longer honored.
+      // cache (so the manager UI shows the latest live value) and:
+      //   1. Block if external drift pulled the cell underwater (broken).
+      //   2. Send the observed balance as `expectedBalance` so the server
+      //      enforces optimistic concurrency on the PUT and rejects with
+      //      `BALANCE_CHANGED` (409) if it moved between fetch and write.
+      let expectedBalance: number | undefined;
       if (decision === 'approve') {
         const cell = await hcmClient.fetchBalance(
           request.employeeId,
@@ -64,11 +67,13 @@ export function useDecision(): UseMutationResult<
             detail: { balance: cell.balance, requested: request.days },
           });
         }
+        expectedBalance = cell.balance;
       }
       return hcmClient.decide(request.requestId, {
         decision,
         managerId,
         note,
+        expectedBalance,
       });
     },
 
@@ -99,6 +104,18 @@ export function useDecision(): UseMutationResult<
         requestId: vars.request.requestId,
       });
       state.removeInFlight(vars.request.requestId);
+
+      // BALANCE_CHANGED means HCM moved the cell between pre-check and PUT.
+      // Refetch so the manager's RequestCard re-renders with the live number
+      // and the drift/broken indicators recompute.
+      if (isHCMError(error) && error.code === 'BALANCE_CHANGED') {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.balance(
+            vars.request.employeeId,
+            vars.request.locationId,
+          ),
+        });
+      }
     },
 
     onSuccess: (updated, vars, context) => {

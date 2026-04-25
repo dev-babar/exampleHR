@@ -44,7 +44,14 @@ export interface UIStore {
   inFlightIds: Set<string>;
   requestPhase: Record<string, RequestPhase>;
   notifications: Notification[];
+  /**
+   * Head of the conflict queue — the conflict the UI is currently showing.
+   * Additional conflicts raised while one is active are queued in
+   * {@link UIStore.conflictQueue} and surface one at a time as the user
+   * dismisses each banner.
+   */
   activeConflict: BalanceConflict | null;
+  conflictQueue: BalanceConflict[];
   confirmModal: ConfirmModalState | null;
   lastSuccessfulPoll: number | null;
 
@@ -57,7 +64,22 @@ export interface UIStore {
   dismissNotification: (id: string) => void;
   clearNotifications: () => void;
 
+  /**
+   * Legacy setter — replaces the head and clears the queue. Used by stories
+   * and tests that want a single deterministic conflict.
+   */
   setConflict: (c: BalanceConflict | null) => void;
+  /**
+   * Raise a new conflict. If nothing is active yet it becomes the head;
+   * otherwise it is appended to the queue (deduped by employee+location so
+   * repeated diffs in subsequent polls don't pile up).
+   */
+  enqueueConflict: (c: BalanceConflict) => void;
+  /**
+   * Acknowledge the active conflict and advance to the next queued one (or
+   * clear if the queue is empty).
+   */
+  dismissConflict: () => void;
 
   openConfirmModal: (state: ConfirmModalState) => void;
   closeConfirmModal: () => void;
@@ -73,6 +95,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
   requestPhase: {},
   notifications: [],
   activeConflict: null,
+  conflictQueue: [],
   confirmModal: null,
   lastSuccessfulPoll: null,
 
@@ -118,7 +141,35 @@ export const useUIStore = create<UIStore>((set, get) => ({
 
   clearNotifications: () => set({ notifications: [] }),
 
-  setConflict: (c) => set({ activeConflict: c }),
+  setConflict: (c) => set({ activeConflict: c, conflictQueue: [] }),
+
+  enqueueConflict: (c) =>
+    set((s) => {
+      const sameKey = (a: BalanceConflict, b: BalanceConflict) =>
+        a.employeeId === b.employeeId && a.locationId === b.locationId;
+      if (!s.activeConflict) {
+        return { activeConflict: c };
+      }
+      if (sameKey(s.activeConflict, c)) {
+        return { activeConflict: c };
+      }
+      const idx = s.conflictQueue.findIndex((q) => sameKey(q, c));
+      if (idx >= 0) {
+        const next = [...s.conflictQueue];
+        next[idx] = c;
+        return { conflictQueue: next };
+      }
+      return { conflictQueue: [...s.conflictQueue, c] };
+    }),
+
+  dismissConflict: () =>
+    set((s) => {
+      if (s.conflictQueue.length === 0) {
+        return { activeConflict: null };
+      }
+      const [head, ...rest] = s.conflictQueue;
+      return { activeConflict: head, conflictQueue: rest };
+    }),
 
   openConfirmModal: (state) => set({ confirmModal: state }),
   closeConfirmModal: () => set({ confirmModal: null }),

@@ -86,6 +86,66 @@ describe('useDecision — manager approval (TRD §7.2, §9.3)', () => {
     ).toBe(false);
   });
 
+  it('approve sends the observed balance as expectedBalance for OCC', async () => {
+    const liveAfterDebit: BalanceCell = {
+      ...fixtureCells.adaNYC,
+      balance: fixtureCells.adaNYC.balance - approvableRequest.days,
+    };
+    const recorder: { body?: unknown } = {};
+
+    server.use(
+      handlers.balanceSingleSuccess(liveAfterDebit),
+      handlers.decisionApproveCapture(recorder),
+    );
+
+    const { Wrapper } = createWrapper();
+    const { result } = renderHook(() => useDecision(), { wrapper: Wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        request: approvableRequest,
+        decision: 'approve',
+        managerId: 'mgr-001',
+      });
+    });
+
+    expect(recorder.body).toMatchObject({
+      decision: 'approve',
+      managerId: 'mgr-001',
+      expectedBalance: liveAfterDebit.balance,
+    });
+  });
+
+  it('BALANCE_CHANGED 409 surfaces a specific drift message and refetches the cell', async () => {
+    const liveAfterDebit: BalanceCell = {
+      ...fixtureCells.adaNYC,
+      balance: fixtureCells.adaNYC.balance - approvableRequest.days,
+    };
+    server.use(
+      handlers.balanceSingleSuccess(liveAfterDebit),
+      handlers.decisionConflict(),
+    );
+
+    const { Wrapper } = createWrapper();
+    const { result } = renderHook(() => useDecision(), { wrapper: Wrapper });
+
+    await act(async () => {
+      await result.current
+        .mutateAsync({
+          request: approvableRequest,
+          decision: 'approve',
+          managerId: 'mgr-001',
+        })
+        .catch(() => undefined);
+    });
+
+    const errors = useUIStore
+      .getState()
+      .notifications.filter((n) => n.kind === 'error');
+    expect(errors).toHaveLength(1);
+    expect(errors[0]!.message).toMatch(/balance changed/i);
+  });
+
   it('deny: skips pre-check and calls PUT directly with confirmed notification', async () => {
     let balanceFetchCount = 0;
     server.use(

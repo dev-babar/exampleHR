@@ -102,5 +102,8 @@ export function userMessageFor(e: HCMError): string {
   if (e instanceof HCMUnavailableError) {
     return 'HCM is temporarily unavailable. Your request was not submitted.';
   }
+  if (e.code === 'BALANCE_CHANGED') {
+    return 'The balance changed while you were deciding. The view has been refreshed — please reconfirm.';
+  }
   return 'An unexpected error occurred. Please try again.';
 }

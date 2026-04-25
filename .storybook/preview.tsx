@@ -19,6 +19,7 @@ const ResetUIStore: React.FC<{ children: React.ReactNode }> = ({ children }) => 
       requestPhase: {},
       notifications: [],
       activeConflict: null,
+      conflictQueue: [],
       confirmModal: null,
       lastSuccessfulPoll: null,
     });
