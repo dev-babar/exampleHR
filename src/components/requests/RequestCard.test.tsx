@@ -15,8 +15,14 @@ describe('RequestCard component', () => {
     server.resetHandlers();
   });
 
-  it('renders pending request with live balance once fetched', async () => {
-    server.use(handlers.balanceSingleSuccess(fixtureCells.adaNYC));
+  it('renders pending request with live balance once fetched and shows the held days', async () => {
+    // request.days = 2, balanceAtRequest = 12 → expected held = 10.
+    // Live cell == expected held → no drift, no broken.
+    const heldCell = {
+      ...fixtureCells.adaNYC,
+      balance: request.balanceAtRequest - request.days,
+    };
+    server.use(handlers.balanceSingleSuccess(heldCell));
     const { Wrapper } = createWrapper();
     render(
       <Wrapper>
@@ -28,14 +34,50 @@ describe('RequestCard component', () => {
     await waitFor(() => {
       expect(
         screen.getByTestId(`live-balance-${request.requestId}`),
-      ).toHaveTextContent(String(fixtureCells.adaNYC.balance));
+      ).toHaveTextContent(String(heldCell.balance));
     });
+    expect(
+      screen.getByTestId(`live-balance-${request.requestId}`),
+    ).toHaveTextContent(`holding ${request.days} of ${request.balanceAtRequest}`);
     expect(screen.getByTestId(`approve-${request.requestId}`)).not.toBeDisabled();
   });
 
-  it('disables approve when live balance is insufficient', async () => {
+  it('keeps approve enabled when live balance < requested days but the reservation is intact (employee held the days at submit)', async () => {
+    // Worst-case under reservation: employee had exactly request.days, so the
+    // live cell is now 0 < request.days. The reservation is still honored
+    // because the days were debited at submit; approval must remain enabled.
+    const exactReservation = {
+      ...fixtureCells.adaNYC,
+      balance: 0,
+    };
+    const exactRequest = {
+      ...request,
+      balanceAtRequest: request.days,
+    };
+    server.use(handlers.balanceSingleSuccess(exactReservation));
+    const { Wrapper } = createWrapper();
+    render(
+      <Wrapper>
+        <RequestCard request={exactRequest} managerId="mgr-001" />
+      </Wrapper>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId(`live-balance-${exactRequest.requestId}`),
+      ).toHaveTextContent('0');
+    });
+    expect(
+      screen.getByTestId(`approve-${exactRequest.requestId}`),
+    ).not.toBeDisabled();
+    expect(
+      screen.queryByTestId(`reservation-broken-${exactRequest.requestId}`),
+    ).not.toBeInTheDocument();
+  });
+
+  it('disables approve and surfaces a broken-reservation alert when live balance is below zero', async () => {
     server.use(
-      handlers.balanceSingleSuccess({ ...fixtureCells.adaNYC, balance: 0 }),
+      handlers.balanceSingleSuccess({ ...fixtureCells.adaNYC, balance: -1 }),
     );
     const { Wrapper } = createWrapper();
     render(
@@ -45,8 +87,33 @@ describe('RequestCard component', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId(`approve-${request.requestId}`)).toBeDisabled();
+      expect(
+        screen.getByTestId(`reservation-broken-${request.requestId}`),
+      ).toBeInTheDocument();
     });
+    expect(screen.getByTestId(`approve-${request.requestId}`)).toBeDisabled();
+  });
+
+  it('shows a drift notice but keeps approve enabled when the live balance differs from the held value but is non-negative', async () => {
+    // expectedHeld = 10, live = 17 → drift (e.g. anniversary bonus arrived).
+    server.use(
+      handlers.balanceSingleSuccess({ ...fixtureCells.adaNYC, balance: 17 }),
+    );
+    const { Wrapper } = createWrapper();
+    render(
+      <Wrapper>
+        <RequestCard request={request} managerId="mgr-001" />
+      </Wrapper>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId(`reservation-drift-${request.requestId}`),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.getByTestId(`approve-${request.requestId}`),
+    ).not.toBeDisabled();
   });
 
   it('approves and surfaces a confirmed notification', async () => {

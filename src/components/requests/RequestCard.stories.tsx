@@ -5,6 +5,10 @@ import { handlers } from '@/mocks/handlers';
 import { RequestCard } from './RequestCard';
 
 const baseRequest = fixtureRequests[0];
+const expectedHeldCell = {
+  ...fixtureCells.adaNYC,
+  balance: baseRequest.balanceAtRequest - baseRequest.days,
+};
 const meta: Meta<typeof RequestCard> = {
   title: 'Requests/RequestCard',
   component: RequestCard,
@@ -15,7 +19,7 @@ const meta: Meta<typeof RequestCard> = {
   parameters: {
     msw: {
       handlers: [
-        handlers.balanceSingleSuccess(fixtureCells.adaNYC),
+        handlers.balanceSingleSuccess(expectedHeldCell),
         handlers.decisionApproveSuccess(),
       ],
     },
@@ -44,7 +48,13 @@ export const PendingHealthyBalance: Story = {
   },
 };
 
-export const PendingInsufficientBalance: Story = {
+export const PendingExactReservation: Story = {
+  // Worst-case healthy reservation: employee held 100% of their balance.
+  // Live cell is 0 but the reservation is still honored — approve must stay
+  // enabled (this is exactly the bug we used to ship).
+  args: {
+    request: { ...baseRequest, days: 7, balanceAtRequest: 7 },
+  },
   parameters: {
     msw: {
       handlers: [
@@ -55,10 +65,57 @@ export const PendingInsufficientBalance: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(async () =>
+      expect(canvas.getByTestId(`approve-${baseRequest.requestId}`)).toBeEnabled(),
+    );
+    await expect(
+      canvas.queryByTestId(`reservation-broken-${baseRequest.requestId}`),
+    ).not.toBeInTheDocument();
+  },
+};
+
+export const PendingReservationBroken: Story = {
+  // External drift pulled the cell below zero while the request was held.
+  // Approve is blocked and a broken-reservation alert is rendered.
+  parameters: {
+    msw: {
+      handlers: [
+        handlers.balanceSingleSuccess({ ...fixtureCells.adaNYC, balance: -1 }),
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(async () =>
       expect(
         canvas.getByTestId(`approve-${baseRequest.requestId}`),
       ).toBeDisabled(),
     );
+    await expect(
+      canvas.getByTestId(`reservation-broken-${baseRequest.requestId}`),
+    ).toBeInTheDocument();
+  },
+};
+
+export const PendingDrift: Story = {
+  // Anniversary bonus arrived after submit: live cell is above the held value,
+  // approval is still safe but we surface a drift notice.
+  parameters: {
+    msw: {
+      handlers: [
+        handlers.balanceSingleSuccess({ ...fixtureCells.adaNYC, balance: 17 }),
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(async () =>
+      expect(
+        canvas.getByTestId(`reservation-drift-${baseRequest.requestId}`),
+      ).toBeInTheDocument(),
+    );
+    await expect(
+      canvas.getByTestId(`approve-${baseRequest.requestId}`),
+    ).toBeEnabled();
   },
 };
 
@@ -75,24 +132,6 @@ export const ApproveSuccess: Story = {
       async () =>
         expect(canvas.getByTestId('toast-confirmed')).toBeInTheDocument(),
       { timeout: 5_000 },
-    );
-  },
-};
-
-export const ApproveBlockedByPreCheck: Story = {
-  parameters: {
-    msw: {
-      handlers: [
-        handlers.balanceSingleSuccess({ ...fixtureCells.adaNYC, balance: 0 }),
-      ],
-    },
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(async () =>
-      expect(
-        canvas.getByTestId(`approve-${baseRequest.requestId}`),
-      ).toBeDisabled(),
     );
   },
 };

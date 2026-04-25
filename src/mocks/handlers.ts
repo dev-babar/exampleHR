@@ -148,6 +148,43 @@ export const handlers = {
       };
       return json(cell);
     }),
+
+  /** POST anniversary bonus — echoes the requested employee/location/days */
+  anniversaryBonusEcho: () =>
+    http.post(`${BASE}/admin/anniversary-bonus`, async ({ request }) => {
+      const body = (await request.json()) as {
+        employeeId: string;
+        locationId: string;
+        bonusDays: number;
+      };
+      await delay(50);
+      const cell: BalanceCell = {
+        employeeId: body.employeeId,
+        locationId: body.locationId,
+        locationName: 'New York City',
+        balance: 100 + body.bonusDays,
+        updatedAt: new Date().toISOString(),
+      };
+      return json(cell);
+    }),
+
+  /** DELETE /api/hcm/admin/reset — happy path */
+  resetSuccess: () =>
+    http.delete(`${BASE}/admin/reset`, async () => {
+      await delay(40);
+      return json({ ok: true });
+    }),
+
+  /** DELETE /api/hcm/admin/reset — 401 unauthorized */
+  resetUnauthorized: () =>
+    http.delete(`${BASE}/admin/reset`, async () => {
+      await delay(40);
+      const payload: HCMErrorPayload = {
+        code: 'UNKNOWN',
+        message: 'Unauthorized.',
+      };
+      return json(payload, 401);
+    }),
 };
 
 /** Default healthy network — used by stories that don't override. */

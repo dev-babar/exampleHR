@@ -2,6 +2,7 @@
 
 import { useManagerRequests } from '@/lib/query/useManagerRequests';
 import { useUIStore } from '@/lib/store/uiStore';
+import { AdminControls } from '@/components/manager/AdminControls';
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton';
 import { OptimisticToastQueue } from '@/components/shared/OptimisticToast';
 import { StalenessBadge } from '@/components/shared/StalenessBadge';
@@ -85,6 +86,8 @@ export function ManagerDashboard({ managerId }: { managerId: string }) {
           </div>
         </details>
       ) : null}
+
+      <AdminControls managerId={managerId} />
 
       <OptimisticToastQueue />
     </section>

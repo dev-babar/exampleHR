@@ -16,6 +16,7 @@ import type {
   TimeOffRequest,
 } from '@/lib/hcm/types';
 import { useUIStore } from '@/lib/store/uiStore';
+import { reservationStatus } from '@/lib/util/reservation';
 import { queryKeys } from './keys';
 
 export interface DecisionVars {
@@ -40,6 +41,12 @@ export function useDecision(): UseMutationResult<
 
   return useMutation<TimeOffRequest, unknown, DecisionVars, DecisionContext>({
     mutationFn: async ({ request, decision, managerId, note }) => {
+      // TRD §7.2 — defensive pre-check before deciding. Under reservation
+      // semantics the cell is already debited at submission, so we don't
+      // re-check `cell.balance < request.days` here. Instead we refresh the
+      // cache (so the manager UI shows the latest live value) and only block
+      // if external drift pulled the cell underwater while the request was
+      // held — which would mean the reservation was no longer honored.
       if (decision === 'approve') {
         const cell = await hcmClient.fetchBalance(
           request.employeeId,
@@ -49,10 +56,10 @@ export function useDecision(): UseMutationResult<
           queryKeys.balance(request.employeeId, request.locationId),
           cell,
         );
-        if (cell.balance < request.days) {
+        if (reservationStatus(request, cell.balance) === 'broken') {
           throw new InsufficientBalanceError({
             code: 'INSUFFICIENT_BALANCE',
-            message: `Cannot approve: balance ${cell.balance} below requested ${request.days}.`,
+            message: `Cannot approve: live balance is ${cell.balance}. The reservation was disturbed by an external mutation.`,
             requestId: request.requestId,
             detail: { balance: cell.balance, requested: request.days },
           });

@@ -44,7 +44,29 @@ export async function PUT(
     return NextResponse.json(payload, { status: 409 });
   }
 
+  // Reservation semantics: the employee's submission already debited the cell
+  // (see PUT /api/hcm/balance/:e/:l). On deny we restore the held days; on
+  // approve we just finalize the request status — no further balance change.
+  const cell = readCell({
+    employeeId: request.employeeId,
+    locationId: request.locationId,
+  });
+  if (!cell) {
+    const payload: HCMErrorPayload = {
+      code: 'UNKNOWN',
+      message: 'Balance cell missing for decision.',
+    };
+    return NextResponse.json(payload, { status: 404 });
+  }
+
   if (body.decision === 'deny') {
+    const restored: BalanceCell = {
+      ...cell,
+      balance: cell.balance + request.days,
+      updatedAt: new Date().toISOString(),
+    };
+    writeCell(restored);
+
     const updated: TimeOffRequest = {
       ...request,
       status: 'denied',
@@ -54,34 +76,6 @@ export async function PUT(
     upsertRequest(updated);
     return NextResponse.json(updated, { status: 200 });
   }
-
-  const cell = readCell({
-    employeeId: request.employeeId,
-    locationId: request.locationId,
-  });
-  if (!cell) {
-    const payload: HCMErrorPayload = {
-      code: 'UNKNOWN',
-      message: 'Balance cell missing for approval.',
-    };
-    return NextResponse.json(payload, { status: 404 });
-  }
-
-  if (cell.balance < request.days) {
-    const payload: HCMErrorPayload = {
-      code: 'INSUFFICIENT_BALANCE',
-      message: `Cannot approve: balance ${cell.balance} is below requested ${request.days}.`,
-      detail: { balance: cell.balance, requested: request.days },
-    };
-    return NextResponse.json(payload, { status: 409 });
-  }
-
-  const updatedCell: BalanceCell = {
-    ...cell,
-    balance: cell.balance - request.days,
-    updatedAt: new Date().toISOString(),
-  };
-  writeCell(updatedCell);
 
   const updated: TimeOffRequest = {
     ...request,

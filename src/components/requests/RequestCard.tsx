@@ -8,6 +8,7 @@ import { queryKeys } from '@/lib/query/keys';
 import { STALENESS_THRESHOLD_MS, useUIStore } from '@/lib/store/uiStore';
 import { RequestStatusBadge } from '@/components/shared/RequestStatusBadge';
 import { cn } from '@/lib/util/cn';
+import { reservationStatus } from '@/lib/util/reservation';
 import type { TimeOffRequest } from '@/lib/hcm/types';
 
 interface Props {
@@ -42,8 +43,14 @@ export function RequestCard({ request, managerId }: Props) {
   const liveStale =
     balance.dataUpdatedAt > 0 &&
     Date.now() - balance.dataUpdatedAt > STALENESS_THRESHOLD_MS;
-  const insufficient =
-    typeof liveBalance === 'number' && liveBalance < request.days;
+  // Reservation semantics: the cell is already debited at submit, so we
+  // classify the live balance against the held value rather than against
+  // `request.days`. Only `broken` (live < 0) blocks approval; `drift` is
+  // informational (e.g. anniversary bonus or a parallel approval moved the
+  // cell while this request was held).
+  const reservation = reservationStatus(request, liveBalance);
+  const reservationBroken = reservation === 'broken';
+  const reservationDrift = reservation === 'drift';
 
   const isPending = request.status === 'pending' && phase !== 'confirmed';
   const isConfirming = phase === 'confirming' && decide.isPending;
@@ -99,9 +106,11 @@ export function RequestCard({ request, managerId }: Props) {
         <div
           className={cn(
             'flex items-center justify-between rounded-md border px-3 py-2 text-sm',
-            insufficient
+            reservationBroken
               ? 'border-rose-300 bg-rose-50 text-rose-900'
-              : 'border-neutral-200 bg-neutral-50 text-neutral-700',
+              : reservationDrift
+                ? 'border-amber-300 bg-amber-50 text-amber-900'
+                : 'border-neutral-200 bg-neutral-50 text-neutral-700',
           )}
           data-testid={`live-balance-${request.requestId}`}
         >
@@ -117,12 +126,34 @@ export function RequestCard({ request, managerId }: Props) {
               <>
                 {liveBalance}
                 <span className="ml-1 text-xs text-neutral-500">
-                  (snap @ request: {request.balanceAtRequest})
+                  · holding {request.days} of {request.balanceAtRequest}
                 </span>
               </>
             )}
           </span>
         </div>
+      ) : null}
+
+      {reservationBroken && request.status === 'pending' ? (
+        <p
+          role="alert"
+          className="rounded-md border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs text-rose-900"
+          data-testid={`reservation-broken-${request.requestId}`}
+        >
+          Reservation is no longer honored — the live balance is below zero.
+          Approval is blocked until HCM reconciles.
+        </p>
+      ) : null}
+
+      {reservationDrift && request.status === 'pending' ? (
+        <p
+          role="status"
+          className="rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900"
+          data-testid={`reservation-drift-${request.requestId}`}
+        >
+          Live balance differs from the held value (expected{' '}
+          {request.balanceAtRequest - request.days}). Approval is still safe.
+        </p>
       ) : null}
 
       {liveStale && request.status === 'pending' ? (
@@ -140,7 +171,7 @@ export function RequestCard({ request, managerId }: Props) {
           <button
             type="button"
             onClick={handleApprove}
-            disabled={isConfirming || insufficient || balance.isPending}
+            disabled={isConfirming || reservationBroken || balance.isPending}
             data-testid={`approve-${request.requestId}`}
             aria-busy={isConfirming}
             className="inline-flex flex-1 items-center justify-center rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-neutral-300"

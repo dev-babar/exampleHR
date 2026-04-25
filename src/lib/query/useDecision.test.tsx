@@ -16,14 +16,16 @@ describe('useDecision — manager approval (TRD §7.2, §9.3)', () => {
     server.resetHandlers();
   });
 
-  it('approve happy path: pre-check passes → PUT decision succeeds → confirmed notification', async () => {
-    const sufficient: BalanceCell = {
+  it('approve happy path: refreshes the live cell, fires PUT, surfaces confirmed notification', async () => {
+    // Reservation semantics: the cell was already debited at submit time, so
+    // the live balance reflects the post-debit amount and should not block.
+    const liveAfterDebit: BalanceCell = {
       ...fixtureCells.adaNYC,
-      balance: approvableRequest.days + 10,
+      balance: fixtureCells.adaNYC.balance - approvableRequest.days,
     };
 
     server.use(
-      handlers.balanceSingleSuccess(sufficient),
+      handlers.balanceSingleSuccess(liveAfterDebit),
       handlers.decisionApproveSuccess(),
     );
 
@@ -45,15 +47,17 @@ describe('useDecision — manager approval (TRD §7.2, §9.3)', () => {
     );
   });
 
-  it('approve insufficient: pre-check fails before PUT, no decision sent, error notification', async () => {
-    const insufficient: BalanceCell = {
+  it('approve when external drift pulled balance below 0: pre-check fails before PUT, error notification', async () => {
+    // External drift (e.g. a parallel approval, or a buggy adjustment) pushed
+    // the held cell underwater. Reservation is no longer honored — block.
+    const underwater: BalanceCell = {
       ...fixtureCells.adaNYC,
-      balance: 0,
+      balance: -1,
     };
     let decisionCalled = false;
 
     server.use(
-      handlers.balanceSingleSuccess(insufficient),
+      handlers.balanceSingleSuccess(underwater),
       http.put('/api/hcm/requests/:id/decision', async () => {
         decisionCalled = true;
         await delay(10);

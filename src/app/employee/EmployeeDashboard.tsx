@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useBalances } from '@/lib/query/useBalances';
+import { useBalanceStream } from '@/lib/query/useBalanceStream';
 import { useReconcileBatch } from '@/lib/query/useReconcileBatch';
 import { useUIStore } from '@/lib/store/uiStore';
 import { BalanceGrid } from '@/components/balance/BalanceGrid';
@@ -27,6 +28,7 @@ export function EmployeeDashboard({
   const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null);
   const balances = useBalances(employeeId);
   useReconcileBatch(employeeId);
+  useBalanceStream(employeeId);
   const lastSuccessfulPoll = useUIStore((s) => s.lastSuccessfulPoll);
   const requestPhase = useUIStore((s) => s.requestPhase);
   const conflict = useUIStore((s) => s.activeConflict);
