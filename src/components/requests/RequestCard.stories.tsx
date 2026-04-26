@@ -42,9 +42,13 @@ export const PendingHealthyBalance: Story = {
     await expect(
       canvas.getByTestId(`request-card-${baseRequest.requestId}`),
     ).toBeInTheDocument();
-    await expect(
-      canvas.getByTestId(`approve-${baseRequest.requestId}`),
-    ).toBeEnabled();
+    // Approve button starts disabled while the live cell is still loading;
+    // wait for the MSW handler to settle before asserting enablement.
+    await waitFor(async () =>
+      expect(
+        canvas.getByTestId(`approve-${baseRequest.requestId}`),
+      ).toBeEnabled(),
+    );
   },
 };
 

@@ -23,6 +23,19 @@ const config: StorybookConfig = {
       ...(viteConfig.resolve.alias ?? {}),
       '@': path.resolve(__dirname, '../src'),
     };
+    viteConfig.esbuild = {
+      ...(viteConfig.esbuild ?? {}),
+      jsx: 'automatic',
+      jsxImportSource: 'react',
+    };
+    viteConfig.optimizeDeps = {
+      ...(viteConfig.optimizeDeps ?? {}),
+      esbuildOptions: {
+        ...(viteConfig.optimizeDeps?.esbuildOptions ?? {}),
+        jsx: 'automatic',
+        jsxImportSource: 'react',
+      },
+    };
     return viteConfig;
   },
 };

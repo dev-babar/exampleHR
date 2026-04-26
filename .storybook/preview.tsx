@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React, { useState } from 'react';
 import { useUIStore } from '../src/lib/store/uiStore';
 import { defaultHandlers } from '../src/mocks/handlers';
-import { OptimisticToastQueue } from '../src/components/shared/OptimisticToast';
 import '../src/app/globals.css';
 
 initialize({
@@ -53,7 +52,6 @@ const preview: Preview = {
         <QueryWrapper>
           <div className="p-6 antialiased text-neutral-900 bg-white min-h-screen">
             <Story />
-            <OptimisticToastQueue />
           </div>
         </QueryWrapper>
       </ResetUIStore>

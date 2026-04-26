@@ -1,6 +1,6 @@
 # ExampleHR — Time-Off Module
 
-Take-home assignment implementing the v1.0 TRD (`.docs/ExampleHR_TimeOff_TRD_v1.docx`) for the ExampleHR Time-Off front-end. The app demonstrates a fast, optimistic UI on top of a slow, partially-trusted external HCM source of truth — including reconciliation against silent failures and external mutations.
+Take-home assignment implementing the [v1.1 TRD](./.docs/ExampleHR_TimeOff_TRD_v1.1.md) (the [v1.0 docx](./.docs/ExampleHR_TimeOff_TRD_v1.docx) is preserved as historical context) for the ExampleHR Time-Off front-end. The app demonstrates a fast, optimistic UI with reservation semantics on top of a slow, partially-trusted external HCM source of truth — including reconciliation against silent failures, optimistic-concurrency-controlled manager decisions, and SSE-driven cross-view updates.
 
 ## Stack
 
@@ -14,16 +14,20 @@ Take-home assignment implementing the v1.0 TRD (`.docs/ExampleHR_TimeOff_TRD_v1.
 ## Scripts
 
 ```bash
-pnpm dev              # Next.js dev server (http://localhost:3000) — mock HCM enabled
-pnpm build            # Production build
-pnpm start            # Start production build
-pnpm lint             # ESLint
-pnpm test             # Vitest (unit + component + integration)
-pnpm test:watch       # Vitest watch mode
-pnpm test:coverage    # Coverage report (text + html + lcov in coverage/)
-pnpm storybook        # Storybook dev (http://localhost:6006)
-pnpm build-storybook  # Static Storybook bundle (storybook-static/)
+pnpm dev                 # Next.js dev server (http://localhost:3000) — mock HCM enabled
+pnpm build               # Production build
+pnpm start               # Start production build
+pnpm lint                # ESLint
+pnpm test                # Vitest (unit + component + integration + API route)
+pnpm test:watch          # Vitest watch mode
+pnpm test:coverage       # Coverage report (text + html + lcov in coverage/)
+pnpm storybook           # Storybook dev (http://localhost:6006)
+pnpm build-storybook     # Static Storybook bundle (storybook-static/)
+pnpm test-storybook      # Run play() interaction tests against running Storybook on :6006
+pnpm test-storybook:ci   # One-shot: build → serve static → wait → run test-runner
 ```
+
+> First-time setup for `test-storybook` only: `pnpm exec playwright install chromium` (downloads the headless browser the test runner uses).
 
 ## Routes
 
@@ -128,12 +132,13 @@ Each interactive story includes a `play` function (TRD §9.2) that asserts visib
 
 | Layer | What it guards |
 | --- | --- |
-| **Unit** (`src/lib/**/*.test.ts`) | Query key factory, error classifier, Zustand reducers, balance diff helpers. |
-| **Component** (`src/components/**/*.test.tsx`) | Every BalanceCard / RequestForm / RequestCard variant in isolation, MSW-driven. |
-| **Integration** (`src/lib/query/*.test.tsx`) | Optimistic update lifecycle (happy / 409 / 422 / silent failure), reconciliation (no in-flight / pending in-flight / confirming in-flight / no diff), manager approval (approve / pre-check fail / deny). |
-| **Storybook interactions** | Each story’s `play` function exercises the same path against MSW; `pnpm build-storybook` bundles them for visual regression / Chromatic. |
+| **Unit** (`src/lib/**/*.test.ts`) | Query key factory, error classifier, balance diff, reservation classifier, Zustand reducers + conflict queue. |
+| **Component** (`src/components/**/*.test.tsx`) | Every BalanceCard / RequestForm / RequestCard / EmployeeRequestList / AdminControls variant in isolation, MSW-driven. |
+| **Integration** (`src/lib/query/*.test.tsx`) | Optimistic update lifecycle (happy / 409 / 422 / silent failure), reconciliation (no in-flight / pending in-flight / multi-conflict queue), manager approval with OCC `expectedBalance` token, SSE cache patches. |
+| **API route** (`src/app/api/**/*.test.ts`) | Server semantics: reservation restore on deny, OCC rejection, employee scoping. |
+| **Storybook interactions** | Each story’s `play` function asserts visible state and is executed in CI by `pnpm test-storybook` (Playwright headless via `@storybook/test-runner`). |
 
-`pnpm test:coverage` writes a v8 LCOV + HTML report to `coverage/`. Current run: **~92 % statements**, **100 % on the optimistic lifecycle, reconciliation, store, and util modules** (TRD §13 target met).
+`pnpm test:coverage` writes a v8 LCOV + HTML report to `coverage/`. Current run: **90.27 % statements**, **82.46 % branches**, **92.30 % functions**, **100 % on the optimistic lifecycle, reconciliation, store, and util modules** (TRD §13 target met).
 
 ## Architectural highlights (mapped to TRD)
 
@@ -145,7 +150,8 @@ Each interactive story includes a `play` function (TRD §9.2) that asserts visib
 
 ## Deliverables checklist (assignment §What you'll deliver)
 
-- [x] Technical Requirements Document — `.docs/ExampleHR_TimeOff_TRD_v1.docx`
+- [x] Technical Requirements Document — [`.docs/ExampleHR_TimeOff_TRD_v1.1.md`](./.docs/ExampleHR_TimeOff_TRD_v1.1.md) (v1.0 docx preserved alongside)
 - [x] Working app — `pnpm dev` / `pnpm build && pnpm start`
-- [x] Test suite + coverage report — `pnpm test`, `pnpm test:coverage`
+- [x] Test suite + coverage report — `pnpm test`, `pnpm test:coverage` (90.27 % statements; LCOV in `coverage/`)
+- [x] Story interaction tests — `pnpm test-storybook` (play functions executed by `@storybook/test-runner`)
 - [x] Running Storybook — `pnpm storybook` / static `pnpm build-storybook` → `storybook-static/`
